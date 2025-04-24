@@ -35,9 +35,14 @@ export function promiseRender<T>(
   Component: ComponentType<AsyncComponentProps<T>>
 ): [() => Promise<T>, FC];
 
-export function promiseRender<T, Props extends {} | void = void>(
-  Component: ComponentType<AsyncComponentProps<T> & Props>
-): [(props: Props) => Promise<T>, FC];
+export function promiseRender<Props extends AsyncComponentProps<any>>(
+  Component: ComponentType<Props>
+): [
+  (
+    props: Omit<Props, 'resolve' | 'reject'>
+  ) => Promise<Parameters<Props['resolve']>[0]>,
+  FC
+];
 
 export function promiseRender<T, Props extends {} = {}>(
   Component: ComponentType<AsyncComponentProps<T>>
@@ -47,7 +52,9 @@ export function promiseRender<T, Props extends {} = {}>(
     $props(null);
   };
 
-  const call = (props: Props) => {
+  const call = (
+    props: Omit<Props, keyof AsyncComponentProps<T>>
+  ): Promise<T> => {
     const promise = new Promise<T>((resolve, reject) => {
       $props({
         ...props,
@@ -56,7 +63,7 @@ export function promiseRender<T, Props extends {} = {}>(
       });
     });
 
-    return new Promise((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       promise
         .then(resolve)
         .catch(reject)
