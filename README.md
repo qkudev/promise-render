@@ -1,91 +1,157 @@
 # `promise-render`
 
-`promise-render` is a lightweight JavaScript library that simplifies the process of rendering components asynchronously by wrapping them in a function that returns a Promise.
+Render React components as async functions — _await user interaction_ just like fetching data.
 
-## Installation
+`promise-render` is a tiny utility that lets you render a React component _imperatively_ and wait for its result via a `Promise`.
+Perfect for confirmation dialogs, pickers, wizards, forms, and any UI that needs to “return a value” to your async code.
 
-You can install promise-render via npm:
+## 🚀 Features
+
+- Render any React component and get its output via a `Promise`
+- Call UI from thunks, sagas, services, or any async function
+- No context, no event bus, no global stores
+- Component automatically unmounts after resolve/reject
+- TypeScript support included
+
+## 📦 Installation
 
 ```
 npm install promise-render
+# or
+yarn add promise-render
 ```
 
-Usage
-To use `promise-render`, simply import it into your project:
+## 🧠 Core Concept
+
+`promiseRender(Component)` returns a pair:
+
+```
+const [ asyncFunction, AsyncComponent ] = promiseRender(Component)
+```
+
+- `AsyncComponent` is a React component you render once (e.g. in a modal root).
+- `asyncFunction(props?)` renders that component and returns a `Promise`.
+- Inside the component, two special props are available:
+- `resolve(value)` — resolves the promise & unmounts the component
+- `reject(error)` — rejects the promise & unmounts the component
+
+This allows you to control UI flow like this:
+
+```
+const result = await asyncFunction(props);
+```
+
+## 🏎️ Quick Example
 
 ```
 import { promiseRender } from 'promise-render';
-```
 
-Then, you can use the `renderPromise` function to render your component asynchronously:
+const ConfirmDelete = ({ resolve }) => (
+  <Modal>
+    <p>Delete user?</p>
+    <button onClick={() => resolve(true)}>Yes</button>
+    <button onClick={() => resolve(false)}>No</button>
+  </Modal>
+);
 
-```
-const myComponent = (props) => {
+const [confirmDelete, ConfirmDeleteAsync] = promiseRender<boolean>(ConfirmDelete);
+
+// Render the async component once in your root:
+function App() {
   return (
-    <div>
-      {/_ Your component JSX _/}
-    </div>
+    <>
+      <MainApp />
+      <ConfirmDeleteAsync />
+    </>
   );
-};
+}
 
-const [asyncFunction, Component] = renderPromise(myComponent);
+// Now you can await UI from anywhere:
+async function onDeleteClick() {
+  const confirmed = await confirmDelete();
+  if (!confirmed) return;
 
-asyncFunction({ /_ props _/ })
-  .then(value => {
-    // Handle success
-  })
-  .catch(error => {
-    // Handle error
+  await api.deleteUser();
+}
+```
+
+- ✅ No global event emitters.
+- ✅ No prop drilling.
+- ✅ Just await your UI.
+
+## 🎛️ Passing Props
+
+You can pass any props to the async function.
+They will be forwarded to the component automatically.
+
+```
+import { promiseRender } from 'promise-render';
+
+const ConfirmAlert = ({ resolve, text }) => (
+  <Modal>
+    <p>{text}</p>
+    <button onClick={() => resolve(true)}>Yes</button>
+    <button onClick={() => resolve(false)}>No</button>
+  </Modal>
+);
+
+const [confirm, ConfirmAlertAsync] = promiseRender<boolean>(ConfirmAlert);
+
+// Render <ConfirmAlertAsync /> somewhere in your root
+
+const deleteUser = createAsyncThunk('deleteUser', async () => {
+  const confirmed = await confirm({
+    text: "Are you sure you want to delete this user?",
   });
+
+  if (!confirmed) return;
+
+  await api.deleteUser();
+});
 ```
 
-## How It Works
+## 🧰 Common Use Cases
 
-The `renderPromise` function accepts a component and wraps it in a function that returns a Promise. When this function is called, the component is rendered within an `AsyncRoot`. The component receives two special props: `resolve` and `reject`.
+- ✅ Confirmation dialogs
+- ✅ Pickers / Select modals
+- ✅ Login or consent popups
+- ✅ Form dialogs that “return” values
+- ✅ Wizards or multi-step flows
+- ✅ Any async interaction that should “pause” logic until user acts
 
-- When the resolve prop is called within the component, the component will be unmounted and the Promise will be resolved with the provided value.
-- If the reject prop is called within the component, the Promise will be rejected with the provided error.
+If you ever wished JavaScript had `await confirmDialog()` — now it does.
 
-This allows for easy rendering of components asynchronously, with the ability to control the flow of execution through Promise resolution and rejection.
-
-## Example
+## 🧪 Advanced Example: Returning Form Data
 
 ```
-import renderPromise from 'promise-render';
-
-const AreYourSure = ({ resolve }) => {
-  const onAccept = () => {
-    resolve(true)
-  }
-
-  const onCancel = () => {
-    resolve(false)
-  }
-
+const NamePrompt = ({ resolve }) => {
+  const [name, setName] = useState("");
 
   return (
     <Modal>
-      <p>Are You sure?</p>
-      <button type="button" onClick={onAccept}>Yes</button>
-      <button type="button" onClick={onCancel}>No</button>
+      <input value={name} onChange={e => setName(e.target.value)} />
+      <button onClick={() => resolve(name)}>Submit</button>
     </Modal>
   );
 };
 
-const [areYouSure, AsyncAreYouSure] = renderPromise<boolean>(AreYouSure);
+const [promptName, NamePromptAsync] = promiseRender<string>(NamePrompt);
 
-// Render `<AsyncAreYouSure/>` and later in thunk/saga/etc.
-
-const deleteUser = createAsyncThunk('deleteUser', async () => {
-  // call the component render as async function
-  const sure = await areYouSure();
-  if (!sure) {
-    return;
-  }
-
-  // do the effect ...
-})
+async function createItem() {
+  const name = await promptName();
+  await api.createItem({ name });
+}
 ```
+
+## 🧹 Cleanup & Unmounting
+
+`promise-render` handles lifecycle automatically:
+
+- Component mounts when the async function is called
+- Component unmounts when resolve or reject is triggered
+- The same mounted component instance is reused between calls
+
+No global state or manual cleanup required.
 
 ## License
 
